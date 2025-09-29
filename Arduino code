@@ -1,0 +1,52 @@
+// Generates firing pulses for SCR1 and SCR2 of a centre-tapped full-wave rectifier
+// Assumes zero-cross detection on pin 2 (interrupt) from optocoupler
+
+const byte SCR1_PIN = 8;  // Gate driver for SCR1 (positive half)
+const byte SCR2_PIN = 9;  // Gate driver for SCR2 (negative half)
+const byte ZC_PIN   = 2;  // Zero-cross detection input (INT0)
+
+// firing angle in degrees (0–180)
+volatile int firingAngle = 90; // adjust as needed
+
+// 50 Hz AC: half-cycle = 10 ms
+// 60 Hz AC: half-cycle = 8.33 ms
+const float halfCycleTime_ms = 10.0; // for 50 Hz
+
+void setup() {
+  pinMode(SCR1_PIN, OUTPUT);
+  pinMode(SCR2_PIN, OUTPUT);
+  pinMode(ZC_PIN, INPUT);
+
+  attachInterrupt(digitalPinToInterrupt(ZC_PIN), zeroCrossISR, RISING);
+}
+
+void loop() {
+  // main loop does nothing; firing handled in interrupt
+}
+
+// Called at each zero-cross
+void zeroCrossISR() {
+  static bool positiveHalf = true;
+
+  // compute delay for firing angle
+  float delayTime = (firingAngle / 180.0) * halfCycleTime_ms; // ms
+
+  // schedule the appropriate SCR gate pulse
+  if (positiveHalf) {
+    // Positive half-cycle → SCR1
+    delayMicroseconds((int)(delayTime * 1000));
+    fireSCR(SCR1_PIN);
+  } else {
+    // Negative half-cycle → SCR2
+    delayMicroseconds((int)(delayTime * 1000));
+    fireSCR(SCR2_PIN);
+  }
+
+  positiveHalf = !positiveHalf; // alternate each half-cycle
+}
+
+void fireSCR(byte pin) {
+  digitalWrite(pin, HIGH);
+  delayMicroseconds(200); // gate pulse width ~200 µs
+  digitalWrite(pin, LOW);
+}
